@@ -53,7 +53,8 @@ jobs:
     with:
       working-directory: tests/fixtures/node
       cache-dependency-path: tests/fixtures/node/package-lock.json
-      checks: '["lint","typecheck","test","build"]'
+      checks: '["lint","typecheck","test","integration","build"]'
+      verify-package: shared-node-ci-fixture
       project-env: '{"CI_FIXTURE":"node"}'
       test-results-path: tests/fixtures/node/reports/*.xml
       test-results-name: fixture-node

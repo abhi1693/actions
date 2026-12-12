@@ -274,6 +274,23 @@ def version_policy(
     return "0.0.0", [branch] if branch else [], "branch"
 
 
+def verify_release_tag(event, mode):
+    name = os.environ["GITHUB_REF_NAME"]
+    if mode != "release" or os.environ["GITHUB_REF_TYPE"] != "tag":
+        raise ValueError("Publication requires a semantic version tag")
+    if (
+        os.environ["GITHUB_EVENT_NAME"] == "release"
+        and event.get("release", {}).get("tag_name") != name
+    ):
+        raise ValueError("Release event and Git tag disagree")
+    for ref in ("HEAD", f"refs/tags/{name}^{{commit}}"):
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "--verify", ref], text=True
+        ).strip()
+        if commit != os.environ["GITHUB_SHA"]:
+            raise ValueError(f"{ref} differs from the event commit")
+
+
 def plan():
     workspace = Path(os.environ["GITHUB_WORKSPACE"])
     source = relative(os.environ["MANIFEST"], workspace)
@@ -307,7 +324,9 @@ def plan():
         os.environ["GITHUB_EVENT_NAME"],
         os.environ["GITHUB_ACTOR"],
     )
-    if project_version:
+    if publish and os.environ.get("REQUIRE_RELEASE_TAG") == "true":
+        verify_release_tag(event, mode)
+    if version_file:
         if not isinstance(project_version, str) or not SEMVER.fullmatch(
             project_version
         ):

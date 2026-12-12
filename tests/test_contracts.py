@@ -263,6 +263,33 @@ class ProjectContracts(unittest.TestCase):
 
 
 class ImagePlanning(unittest.TestCase):
+    def test_release_tag_identity(self):
+        env = dict(
+            GITHUB_REF_NAME="v1.2.3",
+            GITHUB_REF_TYPE="tag",
+            GITHUB_SHA="abc",
+            GITHUB_EVENT_NAME="release",
+        )
+        event = {"release": {"tag_name": "v1.2.3"}}
+        with (
+            patch.dict(os.environ, env),
+            patch.object(subprocess, "check_output", return_value="abc\n") as git,
+        ):
+            images.verify_release_tag(event, "release")
+            self.assertEqual(
+                [call.args[0][-1] for call in git.call_args_list],
+                ["HEAD", "refs/tags/v1.2.3^{commit}"],
+            )
+            for revisions in (["wrong"], ["abc", "wrong"]):
+                git.side_effect = revisions
+                with self.assertRaisesRegex(ValueError, "event commit"):
+                    images.verify_release_tag(event, "release")
+            with self.assertRaisesRegex(ValueError, "disagree"):
+                images.verify_release_tag({"release": {"tag_name": "1.2.3"}}, "release")
+            os.environ["GITHUB_REF_TYPE"] = "branch"
+            with self.assertRaisesRegex(ValueError, "semantic version tag"):
+                images.verify_release_tag(event, "release")
+
     def data(self):
         return {
             "schema-version": 1,
@@ -437,6 +464,17 @@ class ImagePromotion(unittest.TestCase):
             }
             with patch.dict(os.environ, env, clear=True):
                 images.plan()
+                os.environ["VERSION_FILE"] = "release.json"
+                (root / "release.json").write_text('{"version":""}')
+                with self.assertRaisesRegex(ValueError, "Invalid project version"):
+                    images.plan()
+                (root / "release.json").write_text('{"version":"1.2.3"}')
+                os.environ["REQUIRE_RELEASE_TAG"] = "true"
+                with (
+                    patch.object(subprocess, "check_output", return_value="b" * 40),
+                    self.assertRaisesRegex(ValueError, "event commit"),
+                ):
+                    images.plan()
             plan = json.loads((root / "image-plan-images.json").read_text())
             self.assertEqual(plan["version"], "1.2.3")
             self.assertEqual(plan["images"][0]["final-tags"], ["1.2.3", "latest"])

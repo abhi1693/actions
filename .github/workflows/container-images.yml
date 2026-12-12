@@ -12,13 +12,18 @@ on:
         required: false
         type: boolean
         default: false
+      require-release-tag:
+        description: Require publication from a semver tag matching the checkout and event SHA.
+        required: false
+        type: boolean
+        default: false
       version:
         description: Explicit semver for manual releases; otherwise derived from release/tag.
         required: false
         type: string
         default: ''
       version-file:
-        description: Optional package.json or pyproject.toml to check release version parity.
+        description: Optional JSON version file or pyproject.toml to check release version parity.
         required: false
         type: string
         default: ''
@@ -124,6 +129,7 @@ jobs:
           MANIFEST: ${{ inputs.manifest }}
           PUBLISH: ${{ inputs.publish }}
           VERSION: ${{ inputs.version }}
+          REQUIRE_RELEASE_TAG: ${{ inputs.require-release-tag }}
           VERSION_FILE: ${{ inputs.version-file }}
           TRUSTED_BRANCHES: ${{ inputs.trusted-branches }}
           CHANGED_ONLY: ${{ inputs.changed-only }}

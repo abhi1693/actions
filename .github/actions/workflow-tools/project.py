@@ -9,7 +9,7 @@ import subprocess
 import uuid
 from pathlib import Path
 
-STAGES = ("generate", "lint", "typecheck", "test", "build")
+STAGES = ("generate", "lint", "typecheck", "test", "integration", "build")
 RESERVED = {
     "PATH",
     "HOME",

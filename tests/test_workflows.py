@@ -88,7 +88,7 @@ class WorkflowInterfaces(unittest.TestCase):
         self.assertLess(
             names.index("Resolve build cache key"), names.index("Restore build cache")
         )
-        for stage in ("Generate", "Lint", "Typecheck", "Test", "Build"):
+        for stage in ("Generate", "Lint", "Typecheck", "Test", "Integration", "Build"):
             step = next(s for s in steps if s.get("name") == stage)
             self.assertEqual(
                 step["if"], f"contains(fromJSON(inputs.checks), '{stage.lower()}')"

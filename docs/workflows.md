@@ -7,7 +7,7 @@ application values and is masked before export. Reserved runner/shell variables
 cannot be overridden. PostgreSQL uses a health-checked service with a dynamic host
 port and exports `CI_DATABASE_URL`; project scripts map that URL to their own setting.
 
-Node stages always run in generate/lint/typecheck/test/build order. `checks` selects
+Node stages always run in generate/lint/typecheck/test/integration/build order. `checks` selects
 which run; `scripts` maps stages to npm script names, defaulting to `ci:<stage>`.
 A missing declared script fails. Optional generated paths are checked for both tracked
 and untracked changes. Installation can happen at a monorepo root while scripts run
@@ -104,7 +104,8 @@ when upgrades must be explicit.
 | `working-directory` | `.` | Directory containing package.json and the declared scripts. |
 | `install-directory` | `` | Lockfile installation directory; defaults to working-directory. |
 | `cache-dependency-path` | `package-lock.json` | Lockfile path relative to repository root. |
-| `checks` | `["lint","test","build"]` | JSON array of generate, lint, typecheck, test, build. |
+| `checks` | `["lint","test","build"]` | JSON array of generate, lint, typecheck, test, integration, build. |
+| `verify-package` | `` | Expected npm name for a temporary archive check after selected stages. |
 | `scripts` | `{}` | JSON map of standard stages to npm scripts; default ci:<stage>. |
 | `generated-paths` | `[]` | JSON paths checked for tracked and untracked changes after generation. |
 | `ignore-scripts` | `false` | Disable npm install lifecycle scripts. |
@@ -219,7 +220,8 @@ both inputs empty retain the existing behavior and need no build-cache setup.
 | `manifest` | `.github/images.json` | Repository-owned JSON image descriptors. |
 | `publish` | `false` | Publish only on trusted branches or release events; PRs must leave false. |
 | `version` | `` | Explicit semver for manual releases; otherwise derived from release/tag. |
-| `version-file` | `` | Optional package.json or pyproject.toml to check release version parity. |
+| `version-file` | `` | Optional JSON version file or pyproject.toml to check release version parity. |
+| `require-release-tag` | `false` | Require a matching semver tag, event and checkout when publishing. |
 | `changed-only` | `true` | Select affected images on pushes and PRs. Releases always select all. |
 | `artifact-scope` | `images` | Unique scope for concurrent image workflow calls. |
 | `trusted-branches` | `["master","main"]` | JSON branch names allowed to publish. |
@@ -274,3 +276,40 @@ no-push checks produce reports and leave publication outputs empty.
 | `digest-artifact-name` | `` | Optional unique component result artifact name for downstream promotion. |
 | `environment` | `` | Optional GitHub environment for build secrets/protections. |
 | `build-env-secret-id` | `env` | BuildKit secret id for the build-env secret. |
+
+## Removing duplicate caller steps
+
+For npm plugins with a package-lock.json, replace checkout, setup, installation,
+script steps and the separate package verifier with a single job. Keep the
+existing job ID and check branch protection before removing old required checks.
+
+```yaml
+jobs:
+  verify:
+    uses: abhi1693/actions/.github/workflows/node-ci.yml@v1
+    with:
+      checks: '["typecheck","test","integration"]'
+      scripts: '{"typecheck":"typecheck","test":"test","integration":"test:integration"}'
+      verify-package: '@example/plugin'
+```
+
+Add the build stage if the archive needs generated files. The verifier runs
+`npm pack --ignore-scripts` in the working directory, checks the lockfile, package
+name, README, LICENSE and exported files, and removes the temporary archive.
+Keep Compose-specific setup and custom consumer probes where needed.
+
+For release-only image jobs, keep the caller's event filters and permissions.
+Replace a separate checkout and tag comparison job with these inputs on
+`container-images.yml` and remove its dependency from `needs`.
+
+```yaml
+with:
+  publish: true
+  require-release-tag: true
+  version-file: release.json
+  version: ${{ inputs.version || '' }}
+```
+
+The planner checks the local tag's peeled commit and HEAD against the event SHA.
+Manual runs must select a tag. Both 1.2.3 and v1.2.3 are accepted. Keep extra
+caller policy such as a mandatory v prefix, signed tags or multiple version files.
