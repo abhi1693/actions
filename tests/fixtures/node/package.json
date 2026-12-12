@@ -1,11 +1,14 @@
 {
   "name": "shared-node-ci-fixture",
   "version": "1.0.0",
-  "private": true,
+  "publishConfig": { "registry": "http://127.0.0.1:1" },
+  "files": ["check.cjs"],
+  "exports": "./check.cjs",
   "scripts": {
     "ci:lint": "node --check check.cjs",
     "ci:typecheck": "node --check check.cjs",
     "ci:test": "node check.cjs",
+    "ci:integration": "node -e \"require('node:fs').accessSync('reports/junit.xml')\"",
     "ci:build": "node -e \"require('node:fs').accessSync('package-lock.json')\""
   }
 }

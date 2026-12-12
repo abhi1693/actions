@@ -2,6 +2,11 @@ name: npm package release
 on:
   workflow_call:
     inputs:
+      enable-cache:
+        description: Persist locked npm downloads during packaging between runs.
+        required: false
+        type: boolean
+        default: false
       operation:
         description: check builds and verifies only; prepare creates a draft. Use npm-publish.yml for publication.
         required: true
@@ -82,6 +87,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+          cache: ${{ inputs.enable-cache && 'npm' || '' }}
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
       - name: Load release tools at workflow revision
         id: tools
         uses: $/.github/actions/npm-release

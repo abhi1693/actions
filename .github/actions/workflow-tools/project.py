@@ -9,7 +9,7 @@ import subprocess
 import uuid
 from pathlib import Path
 
-STAGES = ("generate", "lint", "typecheck", "test", "build")
+STAGES = ("generate", "lint", "typecheck", "test", "integration", "build")
 RESERVED = {
     "PATH",
     "HOME",
@@ -165,13 +165,22 @@ def run_node_stage(stage):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "operation", choices=["environment", "validate-node", "build-cache", *STAGES]
+        "operation",
+        choices=[
+            "environment",
+            "validate-node",
+            "build-cache",
+            "check-generated",
+            *STAGES,
+        ],
     )
     args = parser.parse_args()
     if args.operation == "environment":
         export_environment()
     elif args.operation == "build-cache":
         export_build_cache()
+    elif args.operation == "check-generated":
+        check_generated(os.environ["GENERATED_PATHS"])
     elif args.operation == "validate-node":
         mapping = node_stages(os.environ["CHECKS"], os.environ["SCRIPTS"])
         package = json.loads(Path("package.json").read_text())

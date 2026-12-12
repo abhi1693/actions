@@ -2,6 +2,11 @@ name: Node CI
 on:
   workflow_call:
     inputs:
+      enable-cache:
+        description: Persist npm and optional uv downloads between runs.
+        required: false
+        type: boolean
+        default: false
       runs-on:
         description: Linux runner label.
         required: false
@@ -33,10 +38,15 @@ on:
         type: string
         default: package-lock.json
       checks:
-        description: JSON array of generate, lint, typecheck, test, build.
+        description: JSON array of generate, lint, typecheck, test, integration, build.
         required: false
         type: string
         default: '["lint","test","build"]'
+      verify-package:
+        description: Expected npm package name for an optional post-build archive check.
+        required: false
+        type: string
+        default: ''
       scripts:
         description: JSON map of standard stages to npm scripts; default ci:<stage>.
         required: false
@@ -52,11 +62,6 @@ on:
         required: false
         type: boolean
         default: false
-      enable-cache:
-        description: Enable npm download caching.
-        required: false
-        type: boolean
-        default: true
       build-cache-paths:
         description: Optional newline-separated build cache paths relative to the repository root.
         required: false
@@ -239,7 +244,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ inputs.uv-version }}
-          enable-cache: true
+          enable-cache: ${{ inputs.enable-cache }}
       - name: Install generation dependencies
         run: |-
           python3 - <<'PYCODE'
@@ -310,6 +315,14 @@ jobs:
           SCRIPTS: ${{ inputs.scripts }}
           GENERATED_PATHS: ${{ inputs.generated-paths }}
         if: contains(fromJSON(inputs.checks), 'test')
+      - name: Integration
+        run: python3 "$TOOLS/project.py" integration
+        env:
+          TOOLS: ${{ steps.tools.outputs.path }}
+          CHECKS: ${{ inputs.checks }}
+          SCRIPTS: ${{ inputs.scripts }}
+          GENERATED_PATHS: ${{ inputs.generated-paths }}
+        if: contains(fromJSON(inputs.checks), 'integration')
       - name: Build
         run: python3 "$TOOLS/project.py" build
         env:
@@ -318,6 +331,12 @@ jobs:
           SCRIPTS: ${{ inputs.scripts }}
           GENERATED_PATHS: ${{ inputs.generated-paths }}
         if: contains(fromJSON(inputs.checks), 'build')
+      - name: Verify npm archive
+        if: inputs.verify-package != ''
+        env:
+          TOOLS: ${{ steps.tools.outputs.path }}
+          PACKAGE_NAME: ${{ inputs.verify-package }}
+        run: node "$TOOLS/../npm-release/package.mjs" --check-only
       - name: Upload test reports
         if: always() && inputs.test-results-path != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

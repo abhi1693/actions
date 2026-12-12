@@ -1,0 +1,9 @@
+services:
+  test:
+    extends: {file: compose.yaml, service: tools}
+    profiles: [ci]
+    command: ["sh", "-ec", "test -f reports/built && touch reports/tested"]
+  native:
+    extends: {file: compose.yaml, service: tools}
+    profiles: [ci]
+    command: ["sh", "-ec", "test -f reports/tested"]

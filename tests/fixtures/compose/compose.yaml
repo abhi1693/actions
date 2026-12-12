@@ -1,0 +1,7 @@
+services:
+  tools:
+    image: alpine:3.22
+    user: "${LOCAL_UID}:${LOCAL_GID}"
+    working_dir: /work
+    volumes:
+      - .:/work
