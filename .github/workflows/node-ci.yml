@@ -2,6 +2,11 @@ name: Node CI
 on:
   workflow_call:
     inputs:
+      enable-cache:
+        description: Persist npm and optional uv downloads between runs.
+        required: false
+        type: boolean
+        default: false
       runs-on:
         description: Linux runner label.
         required: false
@@ -57,11 +62,6 @@ on:
         required: false
         type: boolean
         default: false
-      enable-cache:
-        description: Enable npm download caching.
-        required: false
-        type: boolean
-        default: true
       build-cache-paths:
         description: Optional newline-separated build cache paths relative to the repository root.
         required: false
@@ -244,7 +244,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ inputs.uv-version }}
-          enable-cache: true
+          enable-cache: ${{ inputs.enable-cache }}
       - name: Install generation dependencies
         run: |-
           python3 - <<'PYCODE'

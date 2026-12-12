@@ -2,6 +2,11 @@ name: Security
 on:
   workflow_call:
     inputs:
+      enable-cache:
+        description: Persist uv audit tools between runs.
+        required: false
+        type: boolean
+        default: false
       runs-on:
         description: Linux runner label.
         required: false
@@ -224,7 +229,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ inputs.uv-version }}
-          enable-cache: true
+          enable-cache: ${{ inputs.enable-cache }}
       - name: Audit Python dependencies
         run: python3 "$TOOLS/security.py" python
         env:

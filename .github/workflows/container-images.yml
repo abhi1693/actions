@@ -2,6 +2,11 @@ name: Container images
 on:
   workflow_call:
     inputs:
+      enable-cache:
+        description: Persist BuildKit layers, Buildx binary and Trivy data between runs.
+        required: false
+        type: boolean
+        default: false
       manifest:
         description: Repository-owned JSON image descriptors.
         required: false
@@ -12,11 +17,11 @@ on:
         required: false
         type: boolean
         default: false
-      require-release-tag:
-        description: Require publication from a semver tag matching the checkout and event SHA.
+      release-tag-policy:
+        description: Publication tag requirement (optional, semver or v-semver).
         required: false
-        type: boolean
-        default: false
+        type: string
+        default: optional
       version:
         description: Explicit semver for manual releases; otherwise derived from release/tag.
         required: false
@@ -129,7 +134,7 @@ jobs:
           MANIFEST: ${{ inputs.manifest }}
           PUBLISH: ${{ inputs.publish }}
           VERSION: ${{ inputs.version }}
-          REQUIRE_RELEASE_TAG: ${{ inputs.require-release-tag }}
+          RELEASE_TAG_POLICY: ${{ inputs.release-tag-policy }}
           VERSION_FILE: ${{ inputs.version-file }}
           TRUSTED_BRANCHES: ${{ inputs.trusted-branches }}
           CHANGED_ONLY: ${{ inputs.changed-only }}
@@ -165,6 +170,7 @@ jobs:
       context: ${{ matrix.context }}
       target: ${{ matrix.target }}
       matrix: ${{ matrix.matrix }}
+      enable-cache: ${{ inputs.enable-cache }}
       cache-scope: ${{ matrix.cache-scope }}
       compiler-cache-target: ${{ matrix.compiler-cache-target || '' }}
       compiler-cache-key-files: ${{ matrix.compiler-cache-key-files || '[]' }}
@@ -257,6 +263,8 @@ jobs:
           pattern: image-result-${{ inputs.artifact-scope }}-${{ github.run_id }}-*
           path: ${{ runner.temp }}/results
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cache-binary: ${{ inputs.enable-cache }}
       - name: Login to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

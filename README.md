@@ -32,18 +32,20 @@ Keep events, application commands and image definitions close to the code. Maint
 
 ## The workflow library
 
-Five reusable workflows cover the common delivery path. Compose them with the project-specific jobs your application needs.
+These reusable workflows cover the common delivery path. Compose them with the project-specific jobs your application needs.
 
 | Workflow | Designed for |
 | :--- | :--- |
-| [**Node CI**](.github/workflows/node-ci.yml) | Locked npm installs; generation, lint, typecheck, test and build stages; optional database and browser tooling. |
+| [**Node CI**](.github/workflows/node-ci.yml) | Locked npm installs; generation, lint, typecheck, test, integration and build stages, with optional package verification. |
+| [**Compose CI**](.github/workflows/compose-ci.yml) | Package checks, generated files, test and native services, and cleanup. |
 | [**Python CI**](.github/workflows/python-ci.yml) | uv dependency setup, linting, tests and project validation, with optional PostgreSQL and test reports. |
 | [**Security**](.github/workflows/security.yml) | Secret scanning, dependency audits, workflow validation and optional CodeQL analysis. |
 | [**Container Images**](.github/workflows/container-images.yml) | Component selection, native builds, runtime verification, GitHub attestations and digest-preserving promotion. |
 | [**Docker Build & Push**](.github/workflows/docker-build-push.yml) | The shared container builder, also available directly for custom metadata, build secrets and specialized callers. |
 
-Image jobs can also opt in to [persistent Next.js compiler mounts](docs/docker-compiler-cache.md)
-without replacing their existing layer caches or image security checks.
+Persistent caches default to off. Set `enable-cache: true` per job for [supported caches](docs/workflows.md#persistent-caches).
+Image jobs can independently opt in to [persistent Next.js compiler mounts](docs/docker-compiler-cache.md)
+without changing image security checks.
 
 Custom jobs can use the [Next.js compiler-cache action](next-build-cache) before
 their existing build commands. It supports root applications and monorepos,

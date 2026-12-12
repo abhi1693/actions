@@ -16,6 +16,53 @@ def workflow(name):
 
 
 class WorkflowInterfaces(unittest.TestCase):
+    def test_persistent_caches_require_explicit_opt_in(self):
+        for name in (
+            "node-ci",
+            "python-ci",
+            "security",
+            "compose-ci",
+            "docker-build-push",
+            "container-images",
+            "npm-release",
+        ):
+            data = workflow(name + ".yml")
+            self.assertIs(
+                data[True]["workflow_call"]["inputs"]["enable-cache"]["default"],
+                False,
+                name,
+            )
+            for job in data["jobs"].values():
+                if job.get("uses", "").endswith("/docker-build-push.yml"):
+                    self.assertEqual(
+                        job["with"]["enable-cache"], "${{ inputs.enable-cache }}"
+                    )
+                for step in job.get("steps", []):
+                    action = step.get("uses", "").split("@")[0]
+                    for tool, key in (
+                        ("astral-sh/setup-uv", "enable-cache"),
+                        ("docker/setup-buildx-action", "cache-binary"),
+                        ("aquasecurity/trivy-action", "cache"),
+                    ):
+                        if action == tool:
+                            self.assertEqual(
+                                step["with"][key], "${{ inputs.enable-cache }}"
+                            )
+                    if step.get("id") == "cache" or (
+                        name == "compose-ci" and action == "actions/cache"
+                    ):
+                        self.assertEqual(step["if"], "inputs.enable-cache")
+                    if action == "actions/setup-node":
+                        self.assertIs(step["with"]["package-manager-cache"], False)
+                        if "cache" in step["with"]:
+                            self.assertIn("inputs.enable-cache", step["with"]["cache"])
+
+    def test_compose_cleanup_and_required_gate(self):
+        steps = workflow("compose-ci.yml")["jobs"]["plugin"]["steps"]
+        self.assertIn("always()", steps[-1]["if"])
+        self.assertIn("--profile ci down", steps[-1]["run"])
+        self.assertIn("compose", workflow("validate.yml")["jobs"]["required"]["needs"])
+
     def test_next_cache_tests_and_codeql_are_required(self):
         validate = workflow("validate.yml")
         jobs = validate["jobs"]

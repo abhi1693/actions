@@ -324,7 +324,18 @@ def plan():
         os.environ["GITHUB_EVENT_NAME"],
         os.environ["GITHUB_ACTOR"],
     )
-    if publish and os.environ.get("REQUIRE_RELEASE_TAG") == "true":
+    policy = os.environ.get("RELEASE_TAG_POLICY", "optional")
+    if policy not in ("optional", "semver", "v-semver"):
+        raise ValueError("Invalid release-tag-policy")
+    if publish and policy != "optional":
+        if policy == "v-semver" and (
+            os.environ["GITHUB_REF_NAME"] != f"v{version}"
+            or os.environ["GITHUB_REF"] != f"refs/tags/v{version}"
+            or supplied not in ("", version)
+        ):
+            raise ValueError(
+                "Expected a v-prefixed tag and an unprefixed input version"
+            )
         verify_release_tag(event, mode)
     if version_file:
         if not isinstance(project_version, str) or not SEMVER.fullmatch(

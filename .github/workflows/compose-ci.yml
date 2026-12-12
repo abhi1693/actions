@@ -1,0 +1,87 @@
+name: Compose CI
+on:
+  workflow_call:
+    inputs:
+      enable-cache:
+        description: Persist npm downloads for the tools service between runs.
+        required: false
+        type: boolean
+        default: false
+      tools-command:
+        description: Shell command to run inside the tools service before tests.
+        type: string
+        required: true
+      generated-paths:
+        description: Optional JSON array of generated paths that must remain clean.
+        type: string
+        default: '[]'
+      working-directory:
+        description: Directory containing compose.yaml and compose.ci.yaml.
+        type: string
+        default: .
+      timeout-minutes:
+        description: Job timeout in minutes.
+        type: number
+        default: 20
+permissions:
+  contents: read
+jobs:
+  plugin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Compose
+        id: compose
+        run: |
+          {
+            echo "LOCAL_UID=$(id -u)"
+            echo "LOCAL_GID=$(id -g)"
+            echo "COMPOSE_PROJECT_NAME=ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          } >> "$GITHUB_ENV"
+      - name: Prepare npm cache
+        if: inputs.enable-cache
+        id: npm
+        run: |
+          mkdir -p "$RUNNER_TEMP/compose-npm"
+          lock=$(sha256sum package-lock.json)
+          echo "lock=${lock%% *}" >> "$GITHUB_OUTPUT"
+      - name: Cache npm downloads
+        if: inputs.enable-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/compose-npm/_cacache
+          key: compose-npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.npm.outputs.lock }}
+      - name: Build and check package
+        env:
+          COMMAND: ${{ inputs.tools-command }}
+          CACHE: ${{ inputs.enable-cache }}
+        run: |
+          args=()
+          if [[ "$CACHE" == true ]]; then
+            args+=(-v "$RUNNER_TEMP/compose-npm:/tmp/ci-npm" -e npm_config_cache=/tmp/ci-npm)
+          fi
+          docker compose -f compose.yaml run --rm -T "${args[@]}" tools sh -ec "${COMMAND:?Missing tools command}"
+      - name: Load shared helpers
+        id: tools
+        if: inputs.generated-paths != '[]'
+        uses: $/.github/actions/workflow-tools
+      - name: Check generated files
+        if: inputs.generated-paths != '[]'
+        env:
+          TOOLS: ${{ steps.tools.outputs.path }}
+          GENERATED_PATHS: ${{ inputs.generated-paths }}
+        run: python3 "$TOOLS/project.py" check-generated
+      - name: Test
+        run: docker compose -f compose.yaml -f compose.ci.yaml --profile ci run --rm -T test
+      - name: Native integration
+        run: docker compose -f compose.yaml -f compose.ci.yaml --profile ci run --rm -T native
+      - name: Stop fixture services
+        if: always() && steps.compose.outcome == 'success'
+        run: docker compose -f compose.yaml -f compose.ci.yaml --profile ci down

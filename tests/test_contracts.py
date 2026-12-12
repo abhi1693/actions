@@ -469,7 +469,12 @@ class ImagePromotion(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Invalid project version"):
                     images.plan()
                 (root / "release.json").write_text('{"version":"1.2.3"}')
-                os.environ["REQUIRE_RELEASE_TAG"] = "true"
+                os.environ["RELEASE_TAG_POLICY"] = "v-semver"
+                os.environ["GITHUB_REF"] = "refs/tags/v1.2.3"
+                os.environ["VERSION"] = "v1.2.3"
+                with self.assertRaisesRegex(ValueError, "unprefixed"):
+                    images.plan()
+                os.environ["VERSION"] = "1.2.3"
                 with (
                     patch.object(subprocess, "check_output", return_value="b" * 40),
                     self.assertRaisesRegex(ValueError, "event commit"),

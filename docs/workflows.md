@@ -109,7 +109,7 @@ when upgrades must be explicit.
 | `scripts` | `{}` | JSON map of standard stages to npm scripts; default ci:<stage>. |
 | `generated-paths` | `[]` | JSON paths checked for tracked and untracked changes after generation. |
 | `ignore-scripts` | `false` | Disable npm install lifecycle scripts. |
-| `enable-cache` | `true` | Enable npm download caching. |
+| `enable-cache` | `false` | Enable npm and optional uv download caching. |
 | `build-cache-paths` | `` | Optional newline-separated build cache paths relative to the repository root. |
 | `build-cache-scope` | `` | App and build-profile namespace; required when build-cache-paths is set. |
 | `project-env` | `{}` | JSON object of non-secret application environment variables. |
@@ -174,7 +174,7 @@ both inputs empty retain the existing behavior and need no build-cache setup.
 | `lint-command` | `` | Optional lint command. Leave empty to skip. |
 | `test-command` | `uv run pytest` | Test command. |
 | `timeout-minutes` | `20` | Maximum job duration. |
-| `enable-cache` | `true` | Enable uv caching. |
+| `enable-cache` | `false` | Enable uv caching. |
 | `project-env` | `{}` | JSON non-secret application environment. |
 | `postgres-image` | `` | Optional PostgreSQL service image; exports CI_DATABASE_URL. |
 | `validation-command` | `` | Optional project validation after tests, such as generated OpenAPI checks. |
@@ -193,6 +193,7 @@ both inputs empty retain the existing behavior and need no build-cache setup.
 | `gitleaks-config` | `` | Optional repository-owned gitleaks configuration path. |
 | `workflow-lint` | `true` | Run actionlint. |
 | `npm-audit` | `false` | Audit npm lockfile. |
+| `enable-cache` | `false` | Cache uv audit tools. |
 | `npm-directory` | `.` | Directory containing the npm lockfile. |
 | `node-version` | `24` | Node version for npm auditing. |
 | `npm-severity` | `high` | Minimum npm severity: low, moderate, high, critical. |
@@ -217,11 +218,12 @@ both inputs empty retain the existing behavior and need no build-cache setup.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
+| `enable-cache` | `false` | Forward BuildKit, Buildx and Trivy caching to image jobs. |
 | `manifest` | `.github/images.json` | Repository-owned JSON image descriptors. |
 | `publish` | `false` | Publish only on trusted branches or release events; PRs must leave false. |
 | `version` | `` | Explicit semver for manual releases; otherwise derived from release/tag. |
 | `version-file` | `` | Optional JSON version file or pyproject.toml to check release version parity. |
-| `require-release-tag` | `false` | Require a matching semver tag, event and checkout when publishing. |
+| `release-tag-policy` | `optional` | Require a matching semver tag, event and checkout when publishing. |
 | `changed-only` | `true` | Select affected images on pushes and PRs. Releases always select all. |
 | `artifact-scope` | `images` | Unique scope for concurrent image workflow calls. |
 | `trusted-branches` | `["master","main"]` | JSON branch names allowed to publish. |
@@ -264,6 +266,7 @@ no-push checks produce reports and leave publication outputs empty.
 | `tags` | `required` | Multiline docker/metadata-action tag rules. |
 | `flavor` | `` | Optional docker/metadata-action flavor configuration. |
 | `labels` | `` | Multiline docker/metadata-action labels. |
+| `enable-cache` | `false` | Cache BuildKit layers, Buildx and Trivy. |
 | `cache-scope` | `required` | Shared cache scope suffix. |
 | `short-sha-length` | `7` | DOCKER_METADATA_SHORT_SHA_LENGTH value. |
 | `push` | `false` | Opt in to publishing verified images. |
@@ -305,11 +308,50 @@ Replace a separate checkout and tag comparison job with these inputs on
 ```yaml
 with:
   publish: true
-  require-release-tag: true
+  release-tag-policy: semver
   version-file: release.json
   version: ${{ inputs.version || '' }}
 ```
 
 The planner checks the local tag's peeled commit and HEAD against the event SHA.
-Manual runs must select a tag. Both 1.2.3 and v1.2.3 are accepted. Keep extra
-caller policy such as a mandatory v prefix, signed tags or multiple version files.
+Manual runs must select a tag. The default `optional` preserves branch publishing.
+Use `semver` to accept 1.2.3 and v1.2.3, or `v-semver` to require v1.2.3
+and an unprefixed manual version. Keep extra caller policy such as signed
+tags or multiple version files.
+
+## Persistent caches
+
+From v1.2.0, set `enable-cache: true` explicitly in a job's `with` block to
+retain npm downloads, uv data or Docker layer caching across runs. Omitting
+the input disables these caches even for existing callers. Installs, tests,
+scans and package checks still run. The npm release workflow can cache package
+downloads during packaging. Publication stays uncached. Security jobs cache uv
+tools only. Compose caches only the tools service's npm content store by OS,
+architecture and package-lock.json hash. Use the checkout UID for that service.
+
+Container jobs use platform-scoped GitHub Actions layers and also read and
+write registry cache tags when pushing. Opting in also caches Buildx and
+Trivy data. Keep secrets out of image layers. Explicit Node build paths and
+Next.js compiler mounts are independent opt-ins. A cache scope alone does
+not enable layer caching.
+
+## Compose plugin checks
+
+Use this workflow when compose.yaml defines a tools service and compose.ci.yaml
+adds test and native services under the ci profile. The job sets LOCAL_UID
+and LOCAL_GID, runs the tools command inside the container, checks any generated
+paths, runs both services in order and tears down the project even on failure.
+Use a trusted static command. Keep event data out of shell commands.
+
+```yaml
+jobs:
+  plugin:
+    uses: abhi1693/actions/.github/workflows/compose-ci.yml@v1
+    with:
+      tools-command: npm ci --no-audit --no-fund && npm run format:check && npm run typecheck && npm run build && npm run check:package
+      generated-paths: '[".medusa/server/src"]'
+```
+
+Only tools-command is required. Omit generated-paths to skip the diff check.
+The working-directory defaults to the repository root and timeout-minutes
+defaults to 20. All paths are relative to the working directory.

@@ -21,7 +21,7 @@ jobs:
           package-manager-cache: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
+          enable-cache: false
       - name: Lint workflows
         run: |-
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 \
@@ -48,10 +48,17 @@ jobs:
           path: reports/next-build-cache/lcov.info
           if-no-files-found: error
           retention-days: 14
+  compose:
+    uses: ./.github/workflows/compose-ci.yml
+    with:
+      working-directory: tests/fixtures/compose
+      tools-command: mkdir -p reports && touch reports/built
+      generated-paths: '["compose.yaml"]'
   node:
     uses: ./.github/workflows/node-ci.yml
     with:
       working-directory: tests/fixtures/node
+      enable-cache: true
       cache-dependency-path: tests/fixtures/node/package-lock.json
       checks: '["lint","typecheck","test","integration","build"]'
       verify-package: shared-node-ci-fixture
@@ -128,6 +135,7 @@ jobs:
     name: Shared workflows required
     needs:
       - contracts
+      - compose
       - node
       - python
       - security
